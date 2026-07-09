@@ -225,3 +225,19 @@ class SelfModel:
         self.model["internal_state"]["current_focus"] = focus
 
         self.save()
+
+    def get_state(self):
+
+        return {
+
+            "identity": getattr(self, "identity", {}),
+
+            "current_focus": getattr(self, "current_focus", None),
+
+            "known_capabilities": getattr(self, "known_capabilities", []),
+
+            "known_limitations": getattr(self, "known_limitations", []),
+
+            "beliefs_about_self": getattr(self, "beliefs", [])
+
+    }

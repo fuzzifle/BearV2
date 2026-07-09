@@ -1,3 +1,6 @@
+import json
+
+
 class BeliefEvaluator:
 
 
@@ -9,14 +12,18 @@ class BeliefEvaluator:
 
     def evaluate(self, analysis):
 
-
         prompt = f"""
 
-You are evaluating information for Mars' belief system.
+You are Mars' belief evaluation system.
 
-Current known beliefs:
+Your job is to decide if new information should become part of Mars' long-term memory.
 
-{self.runtime.beliefs.beliefs}
+Existing beliefs:
+
+{json.dumps(
+    self.runtime.beliefs.beliefs,
+    indent=2
+)}
 
 
 New experience:
@@ -24,66 +31,52 @@ New experience:
 {analysis}
 
 
-Determine if this should create or update a belief.
-
-
 Rules:
 
-- Do not create beliefs from single weak statements.
-- Do not assume intentions.
+- Only store meaningful long-term information.
+- Store direct facts about Christian, projects, preferences, and interests.
+- Do not store temporary conversation details.
+- Do not invent information.
 - Separate facts from guesses.
-- Include confidence.
-- Lower confidence when evidence is weak.
+- Lower confidence for assumptions.
+- Ignore greetings and meaningless statements.
+- Repeated information can increase confidence.
+- Predictions should have low confidence.
+- Self descriptions from Christian are valid observations.
 
 
-Return:
+Return ONLY valid JSON.
 
+Format:
 
-ACTION:
-(add/update/ignore)
+{{
+    "action": "add/update/ignore",
 
+    "type": "observation/preference/project/concept/hypothesis/self_model",
 
-TYPE:
-(observation/interpretation/prediction/hypothesis/preference/self_model)
+    "statement": "clear belief statement",
 
+    "confidence": 0.0,
 
-STATEMENT:
-(clear belief)
+    "category": "person/project/preference/concept",
 
-
-CONFIDENCE:
-(number 0-1)
-
-
-CATEGORY:
-(person/project/concept/preference)
-
-
-EVIDENCE:
-(why this belief exists)
-
-
-Rules:
-
-- Direct statements from Christian are valid observations.
-- Store repeated interests as observations.
-- Do not turn interests into career predictions.
-- Do not assume future intentions.
-- Predictions must have low confidence.
-- Separate what was said from what is inferred.
-- If the user directly describes themselves, it can create a belief.
-- Ignore only when there is no meaningful information.
-
+    "evidence": "why this belief exists"
+}}
 
 """
 
 
         self.runtime.llm.submit(
+
             prompt,
+
             callback=self.process,
+
             priority=30,
+
             source="belief"
-)
+
+        )
 
 
 
@@ -91,57 +84,74 @@ Rules:
 
 
         print(
-            "\nBELIEF EVALUATION:"
+            "\nBELIEF EVALUATION RAW:"
         )
 
         print(result)
 
 
-        if "ACTION:" not in result:
+
+        data = self.parse_json(result)
+
+        if not isinstance(data, dict):
+
+            print(
+                "Invalid belief format:",
+                data
+            )       
+
+            return
+
+        if not data:
+
+            print(
+                "Belief evaluator failed to parse response."
+            )
 
             return
 
 
 
-        action = self.extract(
-            result,
-            "ACTION:"
+        action = data.get(
+            "action",
+            "ignore"
+        ).lower()
+
+
+
+        print(
+            "BELIEF ACTION:",
+            action
         )
+
 
 
         if action == "ignore":
 
+            print(
+                "Ignoring memory."
+            )
+
             return
 
 
 
-        statement = self.extract(
-            result,
-            "STATEMENT:"
+        statement = data.get(
+            "statement",
+            ""
         )
 
 
-        confidence = self.extract(
-            result,
-            "CONFIDENCE:"
+        if not statement:
+
+            return
+
+
+
+        confidence = data.get(
+            "confidence",
+            0.5
         )
-        belief_type = self.extract(
-            result,
-            "TYPE:"
-)
-
-
-        evidence = self.extract(
-            result,
-            "EVIDENCE:"
-        )
-
-
-        category = self.extract(
-            result,
-            "CATEGORY:"
-        )
-
 
 
         try:
@@ -156,44 +166,123 @@ Rules:
 
 
 
-        if action == "add":
+        confidence = max(
+            0.0,
+            min(
+                confidence,
+                1.0
+            )
+        )
+
+
+
+        belief_type = data.get(
+            "type",
+            "observation"
+        )
+
+
+        category = data.get(
+            "category",
+            "concept"
+        )
+
+
+        evidence = data.get(
+            "evidence",
+            "experience"
+        )
+
+
+
+        if action in [
+            "add",
+            "update"
+        ]:
 
 
             self.runtime.beliefs.add_belief(
 
-            statement,
+                statement,
 
-            confidence,
+                confidence,
 
-            belief_type,
+                belief_type,
 
-            category,
+                category,
 
-            evidence
+                evidence,
 
-)
-
-
-
-    def extract(
-        self,
-        text,
-        key
-    ):
-
-
-        try:
-
-            return (
-
-                text.split(key)[1]
-
-                .split("\n")[0]
-
-                .strip()
+                source="experience"
 
             )
 
+
+            print(
+                "Mars learned belief:",
+                statement
+            )
+
+
+
+    def parse_json(self, text):
+
+        try:
+
+            data = json.loads(text)
+
+            # If model returns a list, take first item
+            if isinstance(data, list):
+
+                if len(data) > 0:
+
+                    return data[0]
+
+                else:
+
+                    return None
+
+
+            return data
+
+
         except:
 
-            return ""
+
+            # Attempt to recover JSON from text
+
+            try:
+
+                start = text.index("{")
+
+                end = text.rindex("}") + 1
+
+
+                cleaned = text[start:end]
+
+
+                data = json.loads(cleaned)
+
+
+                if isinstance(data, list):
+
+                    if len(data) > 0:
+
+                        return data[0]
+
+                    return None
+
+
+                return data
+
+
+            except Exception as e:
+
+
+                print(
+                    "JSON recovery failed:",
+                    e
+                )
+
+
+                return None

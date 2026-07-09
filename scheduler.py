@@ -19,6 +19,8 @@ class Scheduler:
 
         self.thread = None
 
+        self.last_consolidation = 0
+
 
 
     def start(self):
@@ -68,3 +70,8 @@ class Scheduler:
                 )
 
             )
+            if time.time() - self.last_consolidation > 1000:
+
+                self.runtime.memory_consolidator.consolidate()
+
+                self.last_consolidation = time.time()

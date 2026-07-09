@@ -27,29 +27,19 @@ class BrainManager:
 
         self.running = True
 
-        self.runtime.status = "Initializing"
-
         print("Initializing Mars...")
 
-        # Build memory index
-
         self.runtime.loader.build_index()
-        self.runtime.scheduler.start()
 
         print(
             f"Indexed {len(self.runtime.loader.index)} memory files."
         )
 
-        # Start background systems
+        self.runtime.scheduler.start()
 
         self.start_thread(
             self.event_loop,
             "Event Loop"
-        )
-
-        self.start_thread(
-            self.scheduler_loop,
-            "Scheduler"
         )
 
         self.runtime.status = "Ready"
@@ -107,7 +97,7 @@ class BrainManager:
 
         while self.running:
 
-            event = self.runtime.events.next()
+            event = self.runtime.events.wait()
 
             try:
 
@@ -175,9 +165,10 @@ class BrainManager:
         
     def background_cycle(self):
         self.runtime.cognition.run()
-        print(
-            "Brain cycle running..."
-    )
+
+        self.runtime.memory_consolidator.consolidate()
+        if self.runtime.monitor.debug:
+            print("Brain cycle running...")
 
 
         self.runtime.attention.decay()

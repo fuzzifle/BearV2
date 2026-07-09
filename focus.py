@@ -1,7 +1,6 @@
 import time
 
 
-
 class FocusManager:
 
 
@@ -32,30 +31,31 @@ class FocusManager:
         now = time.time()
 
 
+        #
         # No current focus
+        #
+
         if self.current is None:
 
             self.set_focus(
-
                 name,
-
                 reason,
-
                 importance
-
             )
 
             return
 
 
 
-        # Same focus reinforces it
+        #
+        # Same focus
+        #
 
         if self.current == name:
 
             self.strength = min(
 
-                self.strength + 5,
+                self.strength + 3,
 
                 100
 
@@ -67,15 +67,17 @@ class FocusManager:
 
 
 
-        # Current focus slowly weakens
+        #
+        # Natural focus decay
+        #
 
         elapsed = now - self.last_change
 
 
-        decay = elapsed / 300
+        decay = elapsed / 120
 
 
-        current_strength = max(
+        self.strength = max(
 
             self.strength - decay,
 
@@ -84,9 +86,11 @@ class FocusManager:
         )
 
 
-        # Switching rule
+        #
+        # Switching threshold
+        #
 
-        if importance > current_strength + 20:
+        if importance > self.strength + 10:
 
 
             self.set_focus(
@@ -96,17 +100,6 @@ class FocusManager:
                 reason,
 
                 importance
-
-            )
-
-
-        else:
-
-            print(
-
-                "Maintaining focus:",
-
-                self.current
 
             )
 
@@ -127,9 +120,15 @@ class FocusManager:
 
         self.reason = reason
 
-        self.strength = strength
+        self.strength = min(
 
-        self.confidence = strength / 100
+            strength,
+
+            100
+
+        )
+
+        self.confidence = self.strength / 100
 
         self.last_change = time.time()
 
@@ -137,39 +136,39 @@ class FocusManager:
 
         if old != name:
 
-            print()
+            if self.runtime.monitor.debug:
 
-            print(
-                "FOCUS CHANGED:"
-            )
+                print()
 
-            print(
-                old,
-                "->",
-                name
-            )
+                print(
+                    "FOCUS CHANGED:",
+                    old,
+                    "->",
+                    name
+                )
 
-            print(
-                "Reason:",
-                reason
-            )
-
+                print(
+                    "Reason:",
+                    reason
+                )
 
 
         self.save()
+
+
         self.runtime.self_model.update_focus(
 
             {
 
                 "name":
-                self.current,
+                    self.current,
 
                 "strength":
-                self.strength
+                    self.strength
 
-    }
+            }
 
-)
+        )
 
 
 
@@ -192,20 +191,19 @@ class FocusManager:
 
     def save(self):
 
-        state = {
-
-            "current_focus":
-                self.current,
-
-            "focus_reason":
-                self.reason,
-
-            "focus_strength":
-                self.strength
-
-        }
-
-
         self.runtime.persistence.save_brain_state(
-            state
+
+            {
+
+                "current_focus":
+                    self.current,
+
+                "focus_reason":
+                    self.reason,
+
+                "focus_strength":
+                    self.strength
+
+            }
+
         )

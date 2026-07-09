@@ -1,21 +1,27 @@
-from queue import Queue
+import queue
 
 
 class EventQueue:
 
+
     def __init__(self):
 
-        self.queue = Queue()
+        self.queue = queue.Queue()
 
 
 
-    def post(self, event):
+    def post(
+        self,
+        event
+    ):
 
-        self.queue.put(event)
+        self.queue.put(
+            event
+        )
 
 
 
-    def next(self):
+    def wait(self):
 
         return self.queue.get()
 

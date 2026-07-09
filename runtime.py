@@ -19,21 +19,39 @@ from brain.knowledge_graph import KnowledgeGraph
 from brain.graph_builder import GraphBuilder
 from brain.logger import BrainLogger
 from brain.monitor import BrainMonitor
+from brain.memory_consolidator import MemoryConsolidator
+from brain.episodic_memory import EpisodicMemory
+from brain.core_memory import CoreMemory
+from brain.learning import LearningEngine
+from brain.uncertainty import UncertaintyEngine
+from brain.internal_state import InternalState
+from brain.decision import DecisionEngine
 
 class Runtime:
 
     def __init__(self, debug=False):
+
+        self.llm = LLMManager()
+
+        self.memory_consolidator = MemoryConsolidator(self)
+
+        self.internal_state = InternalState(self)
+        
         self.monitor = BrainMonitor(debug)
 
         self.logger = BrainLogger()
 
         self.graph_builder = GraphBuilder(self)
 
+        self.decision = DecisionEngine(self)
+
         self.knowledge = KnowledgeGraph(self)
         
         self.self_reflection = SelfReflection(self)
 
         self.self_model = SelfModel(self)
+
+        self.core_memory = CoreMemory(self)
 
         self.beliefs = BeliefManager(self)
 
@@ -44,6 +62,8 @@ class Runtime:
         self.running = True
 
         self.working_memory = WorkingMemory()
+        
+        self.episodic = EpisodicMemory(self)
 
         self.loader = MemoryLoader()
 
@@ -54,6 +74,10 @@ class Runtime:
         self.attention = AttentionManager()
 
         self.experience = ExperienceProcessor(self)
+
+        self.uncertainty = UncertaintyEngine(self)
+
+        self.learning = LearningEngine(self)
         
         self.scheduler = Scheduler(self)
 
@@ -86,7 +110,7 @@ class Runtime:
         self.active_goal = saved_state.get(
             "active_goal"
         )
-        self.llm = LLMManager()
+        
 
         self.conversation = ConversationManager(self)
         
@@ -100,25 +124,6 @@ class Runtime:
 
         )
 
-
-        self.knowledge.add_node(
-
-            "Aerospace Engineering",
-
-            "concept"
-
-        )
-
-
-        self.knowledge.connect(
-
-            "Christian",
-
-            "interested_in",
-
-            "Aerospace Engineering"
-
-        )
 
         
 

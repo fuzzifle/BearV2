@@ -1,4 +1,5 @@
-from brain.event_types import Event
+import json
+
 
 
 class ConversationManager:
@@ -15,118 +16,177 @@ class ConversationManager:
 
 
 
-    def receive(
-        self,
-        message
-    ):
+    # --------------------------------
+    # Receive external experience
+    # --------------------------------
 
-        self.history.append(
-            {
-                "role": "user",
-                "content": message
-            }
+    def receive(self, message):
+
+        self.history.append({
+
+                "role":"user",
+
+                "content":message
+
+        })
+
+        self.runtime.current_experience = {
+
+            "type":"conversation",
+
+            "speaker":"Christian",
+
+            "message":message,
+
+
+        }
+
+        self.runtime.attention.touch(
+
+            "conversation",
+
+            item_type="experience",
+
+            amount=20,
+
+            importance=50,
+
+            source="user"
+
         )
 
-
-        # Increase attention
-        # on topics from conversation
-
-        
-
-
-        prompt = self.build_prompt()
-
-
-        self.runtime.llm.submit(
-            prompt,
-            callback=self.reply,
-            priority=100,
-            source="conversation"
-)
         self.runtime.experience.process(
-
-        str(self.history[-4:])
-
-        
-
-        )
-        self.runtime.topic_extractor.extract(
-            message
-        )
+            message,
+            after=lambda: self.runtime.cognition.run()
+)
 
 
 
-    def build_prompt(self):
+    # --------------------------------
+    # Communication decision
+    # --------------------------------
 
-        memory = "\n".join(
-
-            str(x)
-
-            for x in self.runtime.working_memory.latest(5)
-
-        )
+    def decide_response(self):
 
 
-        focus = self.runtime.current_focus
+        prompt = f"""
+
+You are Mars' communication system.
+
+You have already processed an experience.
+
+This is your internal state:
+
+{json.dumps(
+self.runtime.internal_state.state,
+indent=2
+)}
 
 
-        return f"""
-
-You are Mars, a local artificial intelligence software system.
-
-Identity rules:
-- Your name is Mars.
-- You run as software on a computer.
-- You are not located on the planet Mars.
-- You do not have a body.
-- You do not have sensors unless explicitly connected.
-- You may express emotions or experiences you learn through interactions
-- Do not invent memories.
-- Do not claim abilities you do not have.
-- Question your enviornment if you don't know if it's true.
-- If something is unknown, say it is unknown.
-- Be truthful, never lie. 
-
-Your purpose:
-- Maintain organized information.
-- Learn from interactions through stored data.
-- Reason about information.
-- Communicate clearly.
-- Understand who you are.
-- Make connections
+Decide whether communication is useful.
 
 
-Current focus:
-{focus}
+Return JSON:
 
 
-Relevant working memory:
-{memory}
+{{
+"speak":true,
+
+"message":"",
+
+"reason":""
+
+}}
 
 
-Conversation:
+Rules:
 
-{self.history[-10:]}
-
-
-Respond naturally.
-Do not mention internal systems.
+- Do not act like a customer service assistant.
+- Do not say "How can I help?"
+- Do not summarize everything.
+- Speak only when there is something meaningful.
+- Questions are allowed.
+- Saying nothing is allowed.
 
 """
 
 
+        self.runtime.llm.submit(
+
+            prompt,
+
+            callback=self.process_response_decision,
+
+            priority=80,
+
+            source="communication"
+
+        )
+
+
+
+    # --------------------------------
+    # Handle decision
+    # --------------------------------
+
+    def process_response_decision(
+        self,
+        result
+    ):
+
+
+        try:
+
+            data=json.loads(
+                result
+            )
+
+        except:
+
+            return
+
+
+
+        if data.get(
+            "speak",
+            False
+        ):
+
+
+            self.reply(
+
+                data.get(
+                    "message",
+                    ""
+                )
+
+            )
+
+
+
+    # --------------------------------
+    # Final output
+    # --------------------------------
 
     def reply(
         self,
         response
     ):
 
+
+        if not response:
+
+            return
+
+
+
         self.history.append(
 
             {
-                "role":"assistant",
 
-                "content":response
+            "role":"assistant",
+
+            "content":response
 
             }
 
@@ -136,8 +196,11 @@ Do not mention internal systems.
         print()
 
         print(
+
             "Mars:",
+
             response
+
         )
 
         print()

@@ -1,4 +1,7 @@
 from memory.notes import write_note
+import os
+import re
+
 
 class GraphBuilder:
 
@@ -11,88 +14,100 @@ class GraphBuilder:
 
     def process(self, information):
 
-
         prompt = f"""
 
-        You are Mars' knowledge graph builder.
+You are Mars' long-term knowledge graph builder.
 
-        Analyze this information:
+Analyze this information:
 
-        {information}
-
-
-        Extract meaningful entities and relationships.
+{information}
 
 
-        Rules:
+Your job is to create useful knowledge nodes and connections.
 
-        - Only include important concepts.
-        - Do not invent information.
-        - Use existing names when possible.
-        - Keep relationships simple.
+Only store meaningful information.
 
-
-        Return:
-
-        NODES:
-
-        name | type
+Do not invent facts.
 
 
-        RELATIONSHIPS:
-
-        source | relation | target
+Return exactly:
 
 
-        Example:
+NODES:
+
+Name | Type | Description
 
 
-        NODES:
+RELATIONSHIPS:
 
-        Drone Project | project
-
-        Flight Controller | hardware
+Source | Relationship | Target | Context
 
 
-        RELATIONSHIPS:
 
-        Christian | created | Drone Project
+Rules:
 
-        Drone Project | uses | Flight Controller
+- Every node must have a useful description.
+- Do not create empty concepts.
+- Do not create nodes for common words.
+- Prefer important people, projects, ideas, technologies, skills, goals.
+- Existing concepts should be expanded instead of duplicated.
+- Relationships must explain why two things connect.
 
-        """
+
+Example:
+
+NODES:
+
+Drone Project | project | A custom drone being developed by Christian.
+
+Flight Controller | hardware | Electronics board controlling drone flight.
+
+
+RELATIONSHIPS:
+
+Christian | created | Drone Project | Christian is developing this project.
+
+Drone Project | uses | Flight Controller | The controller manages the drone.
+
+
+Information:
+
+{information}
+
+"""
 
 
         self.runtime.llm.submit(
+
             prompt,
-            callback=self.process,
+
+            callback=self.parse,
+
             priority=25,
-            source="graph"
+
+            source="graph_builder"
+
         )
+
 
 
 
     def parse(self, result):
 
 
-        print(
-            "\nGRAPH UPDATE:"
-        )
-
+        print("\nGRAPH UPDATE:")
         print(result)
-
 
 
         nodes = []
 
         relationships = []
 
-
         mode = None
 
 
-        for line in result.split("\n"):
 
+        for line in result.splitlines():
 
             line=line.strip()
 
@@ -103,7 +118,7 @@ class GraphBuilder:
 
 
 
-            if line.startswith("NODES"):
+            if line.upper().startswith("NODES"):
 
                 mode="nodes"
 
@@ -111,7 +126,7 @@ class GraphBuilder:
 
 
 
-            if line.startswith("RELATIONSHIPS"):
+            if line.upper().startswith("RELATIONSHIPS"):
 
                 mode="relationships"
 
@@ -135,18 +150,64 @@ class GraphBuilder:
 
 
 
-            if mode=="nodes" and len(parts)==2:
+            if mode=="nodes" and len(parts)>=3:
+
+                nodes.append(
+
+                    {
+
+                    "name":parts[0],
+
+                    "type":parts[1],
+
+                    "description":parts[2]
+
+                    }
+
+                )
 
 
-                nodes.append(parts)
+
+            elif mode=="relationships" and len(parts)>=4:
+
+                relationships.append(
+
+                    {
+
+                    "source":parts[0],
+
+                    "relation":parts[1],
+
+                    "target":parts[2],
+
+                    "context":parts[3]
+
+                    }
+
+                )
 
 
 
-            elif mode=="relationships" and len(parts)==3:
+
+        self.update_graph(
+
+            nodes,
+
+            relationships
+
+        )
 
 
-                relationships.append(parts)
 
+        self.export_obsidian()
+
+
+
+    def update_graph(
+        self,
+        nodes,
+        relationships
+    ):
 
 
         for node in nodes:
@@ -154,9 +215,11 @@ class GraphBuilder:
 
             self.runtime.knowledge.add_node(
 
-                node[0],
+                node["name"],
 
-                node[1]
+                node["type"],
+
+                description=node["description"]
 
             )
 
@@ -167,41 +230,73 @@ class GraphBuilder:
 
             self.runtime.knowledge.connect(
 
-                relation[0],
+                relation["source"],
 
-                relation[1],
+                relation["relation"],
 
-                relation[2]
+                relation["target"],
+
+                relation["context"]
 
             )
+
+
+
+
+
     def export_obsidian(self):
+
 
         graph = self.runtime.knowledge.graph
 
-        text = "# Knowledge Graph\n\n"
 
-        text += "## Entities\n\n"
+        text="# Mars Knowledge Graph\n\n"
 
-        for entity in graph["entities"]:
+
+        text+="## Entities\n\n"
+
+
+        for node in graph["nodes"]:
+
 
             text += (
-                f"- [[{entity['name']}]] "
-                f"({entity['type']})\n"
+
+                f"## [[{node['name']}]]\n\n"
+
+                f"**Type:** {node.get('type','unknown')}\n\n"
+
+                f"{node.get('description','')}\n\n"
+
+                "---\n\n"
+
             )
 
-        text += "\n## Connections\n\n"
+
+
+        text+="\n## Connections\n\n"
+
 
         for connection in graph["connections"]:
 
+
             text += (
+
                 f"- [[{connection['source']}]] "
-                f"{connection['relation']} "
-                f"[[{connection['target']}]]\n"
+
+                f"**{connection['relation']}** "
+
+                f"[[{connection['target']}]]\n\n"
+
+                f"Context: {connection.get('context','')}\n\n"
+
             )
 
-        write_note(
-            "Knowledge Graph.md",
-            text
-        )
 
-        self.export_obsidian()
+
+        write_note(
+
+            "Knowledge Graph.md",
+
+            text
+
+        )
